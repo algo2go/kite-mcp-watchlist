@@ -38,10 +38,20 @@ CREATE INDEX IF NOT EXISTS idx_watchlist_items_email ON watchlist_items(email);`
 }
 
 // saveWatchlist inserts or replaces a watchlist in the database.
+//
+// SQL portability: ON CONFLICT (id) DO UPDATE SET ... is the dialect-
+// portable upsert form (SQLite ≥3.24, Postgres ≥9.5). Replaces the
+// SQLite-only INSERT OR REPLACE per Phase 2.1 audit.
 func saveWatchlist(db WatchlistDB, w *Watchlist) error {
-	return db.ExecInsert(`INSERT OR REPLACE INTO watchlists
+	return db.ExecInsert(`INSERT INTO watchlists
 		(id, email, name, sort_order, created_at, updated_at)
-		VALUES (?,?,?,?,?,?)`,
+		VALUES (?,?,?,?,?,?)
+		ON CONFLICT (id) DO UPDATE SET
+			email = excluded.email,
+			name = excluded.name,
+			sort_order = excluded.sort_order,
+			created_at = excluded.created_at,
+			updated_at = excluded.updated_at`,
 		w.ID, w.Email, w.Name, w.SortOrder,
 		w.CreatedAt.Format(time.RFC3339),
 		w.UpdatedAt.Format(time.RFC3339))
@@ -88,11 +98,24 @@ func loadWatchlists(db WatchlistDB) ([]*Watchlist, error) {
 }
 
 // saveItem inserts or replaces a watchlist item in the database.
+//
+// SQL portability: ON CONFLICT (id) DO UPDATE SET ... per Phase 2.1.
 func saveItem(db WatchlistDB, item *WatchlistItem) error {
-	return db.ExecInsert(`INSERT OR REPLACE INTO watchlist_items
+	return db.ExecInsert(`INSERT INTO watchlist_items
 		(id, watchlist_id, email, exchange, tradingsymbol, instrument_token,
 		 notes, target_entry, target_exit, sort_order, added_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES (?,?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT (id) DO UPDATE SET
+			watchlist_id = excluded.watchlist_id,
+			email = excluded.email,
+			exchange = excluded.exchange,
+			tradingsymbol = excluded.tradingsymbol,
+			instrument_token = excluded.instrument_token,
+			notes = excluded.notes,
+			target_entry = excluded.target_entry,
+			target_exit = excluded.target_exit,
+			sort_order = excluded.sort_order,
+			added_at = excluded.added_at`,
 		item.ID, item.WatchlistID, item.Email, item.Exchange, item.Tradingsymbol,
 		item.InstrumentToken, item.Notes, item.TargetEntry, item.TargetExit,
 		item.SortOrder, item.AddedAt.Format(time.RFC3339))
